@@ -97,6 +97,11 @@ canvas{background:#fff;border:1px solid var(--line);touch-action:none;max-width:
   .tabbar button{flex:0 0 auto;background:none;border:0;color:#cfd3df;padding:12px 14px;font-size:13px;min-height:48px;white-space:nowrap}
   .tabbar button[aria-current="page"]{color:#fff;border-top:2px solid var(--gold)}
 }
+#login{position:fixed;inset:0;background:var(--ivory);z-index:100;display:flex;align-items:center;justify-content:center;padding:20px}
+.lcard{background:var(--paper);border:1px solid var(--line);border-top:3px solid var(--gold);padding:32px;max-width:420px;width:100%;text-align:center}
+.lcard h1{font-size:20px;letter-spacing:.04em}
+.lcard label{display:block;text-align:left;font-size:13px;color:var(--muted);margin-top:12px}
+.lcard .btn{margin-top:14px;padding:10px}
 @media print{
   .side,.top,.tabbar,.no-print{display:none!important}
   .app{display:block}.view{padding:0;max-width:none}
@@ -120,7 +125,7 @@ canvas{background:#fff;border:1px solid var(--line);touch-action:none;max-width:
   <div class="main">
     <header class="top">
       <input type="search" id="gsearch" placeholder="Search clients, cases, library, drafts (press Enter)" aria-label="Search">
-      <span class="who" id="who"></span>
+      <span class="who" id="who"></span><button class="btn sm" id="logout">Sign out</button>
     </header>
     <main class="view" id="view"></main>
   </div>
@@ -134,7 +139,7 @@ canvas{background:#fff;border:1px solid var(--line);touch-action:none;max-width:
 /* ================= Storage ================= */
 const EMPTY=()=>({clients:[],cases:[],tasks:[],docs:[],library:[],rooms:[],boards:[],
   settings:{firm:'CHAURASIYA & ASSOCIATES',advocate:'',driveClientId:'',nc:1,ncs:1}});
-let DB=EMPTY(), tmr, me='', syncState='Loading…', readOnly=false, snap=new Map(), inflight=false;
+let DB=EMPTY(), tmr, me='', role='user', syncState='Loading…', readOnly=false, snap=new Map(), inflight=false;
 const idb={
   open(){return new Promise((res,rej)=>{const r=indexedDB.open('cna-office',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})},
   async get(){const db=await this.open();return new Promise(res=>{const q=db.transaction('kv').objectStore('kv').get('data');q.onsuccess=()=>res(q.result);q.onerror=()=>res(null)})},
@@ -177,13 +182,48 @@ async function flush(){
     setSync(tmr?'Saving…':'Saved');
   }catch(e){
     if(e.status>=400&&e.status<500&&e.status!==401&&e.status!==403){setSync('Not saved: '+e.message);alert('Could not save: '+e.message)}
+    else if(e.status===401||e.status===403){setSync('Session expired – reload to sign in')}
     else{setSync('Save failed – retrying (reload if this continues)');tmr=setTimeout(flush,5000)}
   }
   inflight=false;
 }
+function overlay(html){
+  const old=document.getElementById('login');if(old)old.remove();
+  const box=document.createElement('div');box.id='login';box.innerHTML=html;document.body.appendChild(box);return box;
+}
+async function showLogin(msg){
+  readOnly=true;
+  overlay('<form class="lcard" id="lform"><h1>CHAURASIYA &amp; ASSOCIATES</h1><p class="sub">Legal Research • Drafting • Advocacy</p><label>User ID<input class="fld" name="username" autocomplete="username" autocapitalize="none" required></label><label>Password<input class="fld" type="password" name="password" autocomplete="current-password" required></label><p id="lmsg" class="empty" role="alert"></p><button class="btn pri" style="width:100%">Sign in</button></form>');
+  const say=t=>{document.getElementById('lmsg').textContent=t};
+  if(msg)say(msg);
+  document.getElementById('lform').onsubmit=async e=>{
+    e.preventDefault();const f=new FormData(e.target);
+    try{say('Checking…');await api('/api/login',{method:'POST',body:JSON.stringify({username:f.get('username'),password:f.get('password')})});location.reload()}
+    catch(err){say(err.message)}
+  };
+}
+function showForcedChange(){
+  readOnly=true;
+  overlay('<form class="lcard" id="cform"><h1>Set your own password</h1><p class="sub">Choose a new password (at least 10 characters) before you continue.</p><label>Current password<input class="fld" type="password" name="current" autocomplete="current-password" required></label><label>New password<input class="fld" type="password" name="next" autocomplete="new-password" minlength="10" required></label><label>Repeat new password<input class="fld" type="password" name="again" autocomplete="new-password" required></label><p id="cmsg" class="empty" role="alert"></p><button class="btn pri" style="width:100%">Save password</button></form>');
+  const say=t=>{document.getElementById('cmsg').textContent=t};
+  document.getElementById('cform').onsubmit=async e=>{
+    e.preventDefault();const f=new FormData(e.target);
+    if(f.get('next')!==f.get('again'))return say('The new passwords do not match.');
+    try{say('Saving…');await api('/api/password',{method:'POST',body:JSON.stringify({current:f.get('current'),next:f.get('next')})});location.reload()}
+    catch(err){say(err.message)}
+  };
+}
+async function loadUsers(){
+  const box=document.getElementById('userbox');if(!box)return;
+  try{
+    const r=await api('/api/users');
+    box.innerHTML=`<div class="tw"><table><tr><th>User ID</th><th>Role</th><th></th></tr>${r.users.map(u=>`<tr><td>${esc(u.username)}</td><td>${esc(u.role)}</td><td>${u.username===me?'<span class="empty">you</span>':`<button class="btn sm" data-act="resetUser" data-id="${esc(u.username)}">Reset password</button> <button class="btn sm danger" data-act="delUser" data-id="${esc(u.username)}">Delete</button>`}</td></tr>`).join('')}</table></div>`;
+  }catch(e){box.innerHTML='<p class="empty">Could not load users.</p>'}
+}
 async function load(){
   try{
-    const m=await api('/api/me');me=m.email||'';
+    const m=await api('/api/me');me=m.username||m.email||'';role=m.role||'user';
+    if(m.mustChange){showForcedChange();return}
     const d=await api('/api/data');
     DB=fromRecords(d.records);snap=toRecords(DB);
     if(!d.records.length){
@@ -194,6 +234,7 @@ async function load(){
     }
     idb.set(DB).catch(()=>{});setSync('Saved');
   }catch(e){
+    if(e.status===401||e.status===503){await showLogin(e.status===503?e.message:'');return}
     readOnly=true;
     const c=await idb.get().catch(()=>null);
     if(c){DB=Object.assign(EMPTY(),c);DB.settings=Object.assign(EMPTY().settings,c.settings||{})}
@@ -462,6 +503,8 @@ V.settings=()=>{const s=DB.settings;return `<h1>Settings</h1><p class="sub">Firm
   <label>OAuth Client ID<input class="fld" id="scid" value="${esc(s.driveClientId)}" placeholder="1234-abc.apps.googleusercontent.com"></label>
   <p class="empty" style="margin-top:8px">1. Open Google Cloud Console and create a project.<br>2. Enable <b>Google Drive API</b>.<br>3. Set up the OAuth consent screen and add yourself as a test user.<br>4. Create credentials → OAuth client ID → Web application.<br>5. Under Authorised JavaScript origins add this site's address (for example <b>${esc(location.origin)}</b>).<br>6. Paste the Client ID above. It is public by design; no client secret is needed or used.</p></section>
   <div class="bar"><button class="btn pri" data-act="saveSettings">Save settings</button></div>
+  <section class="panel"><h2>Your account</h2><p class="empty">Signed in as <b>${esc(me)}</b>${role==='admin'?' (administrator)':''}.</p><div class="bar"><button class="btn" data-act="changePassword">Change password</button></div></section>
+  ${role==='admin'?'<section class="panel"><h2>Users</h2><p class="empty">Add advocates or staff. Each person gets their own user ID and must choose their own password at first sign-in. Everyone you add can see all data.</p><div id="userbox"><p class="empty">Loading…</p></div><div class="bar" style="margin-top:10px"><button class="btn pri" data-act="addUser">Add user</button></div></section>':''}
   <section class="panel"><h2>Backup</h2><p class="empty">Your data is stored in your Cloudflare database. A backup file is still wise. It contains client information, so store it securely.</p>
   <div class="bar"><button class="btn" data-act="exportBackup">Download backup</button><button class="btn" data-act="importBackup">Restore from backup</button><button class="btn danger" data-act="clearAll">Delete all data</button></div></section>`};
 
@@ -485,6 +528,7 @@ function render(){
   setSync(syncState);
   if(id==='drafting')setupEditor();
   if(id==='sketch')setupSketch();
+  if(id==='settings')loadUsers();
 }
 function buildNav(){
   $('#nav').innerHTML=MODULES.map(m=>`<button data-go="${m[0]}">${m[1]}</button>`).join('');
@@ -608,6 +652,26 @@ const ACT={
   roomEdit(id){const r=byId(DB.rooms,id);openForm('Edit room',roomFields(),r,o=>{Object.assign(r,o);save();render()})},
   roomDel(id){if(confirm('Delete this room?')){DB.rooms=DB.rooms.filter(r=>r.id!==id);save();render()}},
 
+  changePassword(){
+    openForm('Change password',[{k:'current',l:'Current password',t:'password',r:1},{k:'next',l:'New password (at least 10 characters)',t:'password',r:1},{k:'again',l:'Repeat new password',t:'password',r:1}],{},async o=>{
+      if(o.next!==o.again)return alert('The new passwords do not match.');
+      try{await api('/api/password',{method:'POST',body:JSON.stringify({current:o.current,next:o.next})});alert('Password changed.')}catch(e){alert(e.message)}
+    })
+  },
+  addUser(){
+    openForm('Add user',[{k:'username',l:'User ID (3–32 letters, numbers, . _ -)',r:1},{k:'password',l:'Temporary password (at least 10 characters)',t:'password',r:1},{k:'role',l:'Role',t:'select',o:[['advocate','Advocate'],['admin','Administrator']]}],{role:'advocate'},async o=>{
+      try{await api('/api/users',{method:'POST',body:JSON.stringify(o)});loadUsers()}catch(e){alert(e.message)}
+    })
+  },
+  resetUser(id){
+    openForm('Reset password for '+id,[{k:'password',l:'New temporary password (at least 10 characters)',t:'password',r:1}],{},async o=>{
+      try{await api('/api/users/reset',{method:'POST',body:JSON.stringify({username:id,password:o.password})});alert('Password reset. They must choose their own at next sign-in.')}catch(e){alert(e.message)}
+    })
+  },
+  async delUser(id){
+    if(!confirm('Delete user "'+id+'"? They will no longer be able to sign in.'))return;
+    try{await api('/api/users/delete',{method:'POST',body:JSON.stringify({username:id})});loadUsers()}catch(e){alert(e.message)}
+  },
   saveSettings(){const s=DB.settings;s.firm=$('#sfirm').value||s.firm;s.advocate=$('#sadv').value;s.driveClientId=$('#scid').value.trim();save();render();alert('Settings saved.')},
   exportBackup(){download('chaurasiya-backup-'+today()+'.json',new Blob([JSON.stringify(DB)],{type:'application/json'}))},
   importBackup(){$('#imp').click()},
@@ -642,6 +706,10 @@ $('#imp').addEventListener('change',async e=>{
     if(!Array.isArray(d.clients)||!Array.isArray(d.cases)||!d.settings)throw new Error('This is not a valid backup file.');
     if(!confirm('Replace all current data with this backup?'))return;
     DB=Object.assign(EMPTY(),d);DB.docs.forEach(x=>x.html=clean(x.html));save();render()}catch(err){alert('Could not restore: '+err.message)}
+});
+document.getElementById('logout').addEventListener('click',async()=>{
+  try{await api('/api/logout',{method:'POST',body:'{}'})}catch(e){}
+  location.reload();
 });
 document.addEventListener('visibilitychange',async()=>{
   if(document.hidden){if(tmr)flush();return}
