@@ -683,7 +683,7 @@ const roomFields=()=>[{k:'name',l:'Room name',r:1},{k:'caseId',l:'Case',t:'selec
 document.addEventListener('click',async e=>{
   const g=e.target.closest('[data-go]');if(g){location.hash=g.dataset.go;return}
   const b=e.target.closest('[data-act]');if(!b)return;
-  if(b.tagName==='A'&&b.dataset.act!=='openDraft')return;
+  if(b.tagName==='A')e.preventDefault();
   const a=ACT[b.dataset.act];if(!a)return;
   if(b.type==='checkbox')return; // handled on change
   try{await a(b.dataset.id,b)}catch(err){alert('Error: '+err.message)}
