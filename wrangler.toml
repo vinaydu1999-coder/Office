@@ -1,0 +1,16 @@
+name = "chaurasiya-office"
+main = "src/worker.js"
+compatibility_date = "2025-09-01"
+
+[assets]
+directory = "./public"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "chaurasiya-office"
+database_id = "PASTE-YOUR-D1-DATABASE-ID-HERE"
+
+# Not secrets. Fill these in after you set up Cloudflare Access (see README, step 5).
+[vars]
+TEAM_DOMAIN = ""   # example: myfirm.cloudflareaccess.com
+POLICY_AUD  = ""   # the Application Audience (AUD) tag
