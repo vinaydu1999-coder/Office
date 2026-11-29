@@ -107,7 +107,7 @@ canvas{background:#fff;border:1px solid var(--line);touch-action:none;max-width:
 @media print{
   .side,.top,.tabbar,.no-print{display:none!important}
   .app{display:block}.view{padding:0;max-width:none}
-  .editor{border:0;padding:0;min-height:0}
+  .editor{border:0!important;padding:0!important;min-height:0!important;max-width:none!important;width:auto!important;margin:0!important}
   body{background:#fff}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
@@ -136,6 +136,7 @@ canvas{background:#fff;border:1px solid var(--line);touch-action:none;max-width:
 <dialog id="dlg"></dialog>
 <input type="file" id="upl" multiple hidden>
 <input type="file" id="imp" accept="application/json" hidden>
+<input type="file" id="dimp" accept=".txt,.html,.htm,.doc" hidden>
 
 <script>
 /* ================= Storage ================= */
@@ -267,7 +268,7 @@ function download(name,blob){const a=document.createElement('a');a.href=URL.crea
 function openForm(title,fields,vals,onSave){
   const d=$('#dlg');
   d.innerHTML=`<form id="dform"><h2>${esc(title)}</h2>${fields.map(f=>{const v=vals?.[f.k]??'';let i;
-    if(f.t==='textarea')i=`<textarea name="${f.k}" rows="3">${esc(v)}</textarea>`;
+    if(f.t==='textarea')i=`<textarea name="${f.k}" rows="${f.rows||3}">${esc(v)}</textarea>`;
     else if(f.t==='select')i=`<select name="${f.k}">${optsHTML(f.o,v)}</select>`;
     else i=`<input name="${f.k}" type="${f.t||'text'}" value="${esc(v)}" ${f.r?'required':''}>`;
     return `<label>${esc(f.l)}${i}</label>`}).join('')}
@@ -359,7 +360,7 @@ V.dashboard=()=>{
   const t=today();
   const hear=DB.cases.filter(c=>c.nextHearing&&c.nextHearing>=t&&c.status!=='Disposed').sort((a,b)=>a.nextHearing.localeCompare(b.nextHearing)).slice(0,6);
   const tasks=DB.tasks.filter(x=>!x.done).sort((a,b)=>(a.due||'9').localeCompare(b.due||'9')).slice(0,6);
-  const docs=[...DB.docs].sort((a,b)=>b.updated-a.updated).slice(0,5);
+  const docs=[...DB.docs].filter(d=>!d.master).sort((a,b)=>b.updated-a.updated).slice(0,5);
   const stats=[['Total clients',DB.clients.filter(c=>!c.archived).length],['Active cases',DB.cases.filter(c=>c.status==='Active').length],['Pending cases',DB.cases.filter(c=>c.status==='Pending').length],['Upcoming hearings',DB.cases.filter(c=>c.nextHearing>=t&&c.status!=='Disposed').length],['Open tasks',DB.tasks.filter(x=>!x.done).length]];
   return `<h1>Dashboard</h1><p class="sub">Your practice at a glance.</p><p class="clock" id="clock" aria-live="off"></p>
   ${readOnly?'<div class="err">Cannot reach the server. You are viewing a saved copy and changes will not be saved. Check your connection and reload.</div>':''}
@@ -459,19 +460,30 @@ const libFields=()=>[{k:'title',l:'Title',r:1},{k:'cat',l:'Category',t:'select',
 V.drafting=()=>{
   const doc=byId(DB.docs,ui.docId);
   if(!doc){
-    const docs=[...DB.docs].sort((a,b)=>b.updated-a.updated);
+    const all=[...DB.docs].sort((a,b)=>b.updated-a.updated);
+    const work=all.filter(d=>!d.master),masters=all.filter(d=>d.master);
+    const L=(u,t)=>`<a class="btn" target="_blank" rel="noopener" href="https://www.advocatekhoj.com/library/${u}">${t}</a>`;
     return `<h1>Drafting Studio</h1><p class="sub">Write in English or Hindi. Changes save automatically.</p>
-    <div class="bar"><select id="tpl">${optsHTML(Object.keys(TEMPLATES))}</select><button class="btn pri" data-act="newDraft">New draft</button></div>
-    ${docs.length?`<div class="tw"><table><tr><th>Title</th><th>Client</th><th>Updated</th><th></th></tr>${docs.map(d=>`<tr><td><a href="#drafting" data-act="openDraft" data-id="${d.id}">${esc(d.title)}</a></td><td>${esc(byId(DB.clients,d.clientId)?.name||'')}</td><td>${new Date(d.updated).toLocaleString('en-IN')}</td><td><button class="btn sm danger" data-act="delDraft" data-id="${d.id}">Delete</button></td></tr>`).join('')}</table></div>`:'<p class="empty">No drafts yet. Pick a template and click New draft.</p>'}`;
+    <div class="bar"><select id="tpl">${optsHTML(Object.keys(TEMPLATES))}</select><button class="btn pri" data-act="newDraft">New draft</button><button class="btn" data-act="pasteDraft">Paste text as new draft</button><button class="btn" data-act="importDraft">Import file</button></div>
+    <section class="panel"><h2>Ready-made drafts online</h2>
+    <p class="empty" style="padding-top:0">Open a library, copy the text of the draft you need, then click <b>Paste text as new draft</b>. An untouched copy of the original is kept with every draft, so you can always go back to it.</p>
+    <div class="bar">${L('agreements/index.php','AdvocateKhoj: Agreements')}${L('legalforms/index.php','Legal Forms')}${L('bareacts/','Bare Acts')}${L('index.php','Law Library')}</div>
+    <p class="empty">AdvocateKhoj is a separate website and its content belongs to it. Check its terms of use before reusing documents. Its forms are mostly PDFs, which cannot be edited here, so copy their text into a new draft.</p></section>
+    <h2>My drafts</h2>
+    ${work.length?`<div class="tw"><table><tr><th>Title</th><th>Client</th><th>Updated</th><th></th></tr>${work.map(d=>`<tr><td><a href="#drafting" data-act="openDraft" data-id="${d.id}">${esc(d.title)}</a></td><td>${esc(byId(DB.clients,d.clientId)?.name||'')}</td><td>${new Date(d.updated).toLocaleString('en-IN')}</td><td><button class="btn sm danger" data-act="delDraft" data-id="${d.id}">Delete</button></td></tr>`).join('')}</table></div>`:'<p class="empty">No drafts yet. Pick a template, or paste a draft from an online library.</p>'}
+    <h2 style="margin-top:22px">Raw masters</h2>
+    <p class="empty" style="padding-top:0">Clean copies kept for reuse. Click Use to start a new working draft from one.</p>
+    ${masters.length?`<div class="tw"><table><tr><th>Title</th><th>Saved</th><th></th></tr>${masters.map(d=>`<tr><td>${esc(d.title)}</td><td>${new Date(d.updated).toLocaleDateString('en-IN')}</td><td><button class="btn sm pri" data-act="useMaster" data-id="${d.id}">Use</button> <button class="btn sm danger" data-act="delDraft" data-id="${d.id}">Delete</button></td></tr>`).join('')}</table></div>`:'<p class="empty">No masters yet. Open a draft and click Save as master.</p>'}`;
   }
   return `<div class="no-print"><p><button class="btn sm" data-act="closeDraft">← All drafts</button> <span class="empty" id="savemsg">Saved</span></p>
   <div class="bar"><input type="text" class="grow" id="dtitle" value="${esc(doc.title)}" aria-label="Title">
   <select id="dclient" data-docfield="clientId">${optsHTML(clientOpts(),doc.clientId||'')}</select><select id="dcase" data-docfield="caseId">${optsHTML(caseOpts(),doc.caseId||'')}</select></div>
-  <div class="toolbar"><button data-cmd="bold"><b>B</b></button><button data-cmd="italic"><i>I</i></button><button data-cmd="underline"><u>U</u></button><button data-cmd="formatBlock" data-val="H2">Heading</button><button data-cmd="formatBlock" data-val="P">Paragraph</button><button data-cmd="insertOrderedList">1. List</button><button data-cmd="insertUnorderedList">• List</button><button data-cmd="justifyLeft">Left</button><button data-cmd="justifyCenter">Centre</button><button data-cmd="justifyFull">Justify</button><button data-cmd="undo">Undo</button><button data-cmd="redo">Redo</button></div></div>
+  <div class="toolbar"><button data-cmd="bold"><b>B</b></button><button data-cmd="italic"><i>I</i></button><button data-cmd="underline"><u>U</u></button><button data-cmd="formatBlock" data-val="H2">Heading</button><button data-cmd="formatBlock" data-val="P">Paragraph</button><button data-cmd="insertOrderedList">1. List</button><button data-cmd="insertUnorderedList">• List</button><button data-cmd="justifyLeft">Left</button><button data-cmd="justifyCenter">Centre</button><button data-cmd="justifyFull">Justify</button><button data-cmd="undo">Undo</button><button data-cmd="redo">Redo</button></div>
+  ${pageBar(doc)}</div>
   <div class="editor" id="editor" contenteditable="true" spellcheck="true"></div>
-  <div class="bar no-print" style="margin-top:12px"><button class="btn pri" data-act="saveDraft">Save version</button><button class="btn" data-act="exportDoc">Export Word (.doc)</button><button class="btn" data-act="printDoc">Print / Save as PDF</button><button class="btn" data-act="driveSaveDraft">Save to Drive</button>
+  <div class="bar no-print" style="margin-top:12px"><button class="btn pri" data-act="saveDraft">Save version</button><button class="btn" data-act="saveMaster">Save as master</button><button class="btn" data-act="restoreRaw">Restore original</button><button class="btn" data-act="exportDoc">Export Word (.doc)</button><button class="btn" data-act="printDoc">Print / Save as PDF</button><button class="btn" data-act="driveSaveDraft">Save to Drive</button>
   ${doc.versions?.length?`<select id="vers"><option value="">Version history…</option>${doc.versions.map((v,i)=>`<option value="${i}">${new Date(v.t).toLocaleString('en-IN')}</option>`).join('')}</select><button class="btn" data-act="restoreVer">Restore</button>`:''}</div>
-  <p class="empty no-print">Never sign or file a document without reviewing it yourself.</p>`;
+  <p class="empty no-print">Printing: pick the same paper size in the print dialog if it is not already selected (Safari and some phones ignore the page size), and switch off “Headers and footers” so the browser adds no date or web address. Never sign or file a document without reviewing it yourself.</p>`;
 };
 
 V.research=()=>`<h1>Research</h1><p class="sub">Search the web and your own library from one place.</p>
@@ -556,10 +568,33 @@ window.addEventListener('hashchange',()=>{Object.assign(ui,{q:'',status:'',cat:'
 
 /* ================= Drafting editor ================= */
 let editorDoc=null;
+const PAPER={legal:[8.5,14,'Legal (8.5 × 14 in)'],foolscap:[8.5,13,'Foolscap (8.5 × 13 in)'],a4:[8.27,11.69,'A4'],letter:[8.5,11,'Letter']};
+const MARGINS={normal:[1,1,1,1,'Normal (1 in)'],court:[1,1,1,1.5,'Court (1.5 in left)'],narrow:[.5,.5,.5,.5,'Narrow (0.5 in)']};
+const pageOf=d=>Object.assign({paper:'legal',margin:'normal',spacing:'1.5',font:'12',nums:false},d.page||{});
+const pageBar=d=>{const p=pageOf(d);return `<div class="bar"><label>Paper <select data-page="paper">${optsHTML(Object.entries(PAPER).map(([k,v])=>[k,v[2]]),p.paper)}</select></label><label>Margins <select data-page="margin">${optsHTML(Object.entries(MARGINS).map(([k,v])=>[k,v[4]]),p.margin)}</select></label><label>Spacing <select data-page="spacing">${optsHTML([['1','1.0'],['1.15','1.15'],['1.5','1.5'],['2','2.0']],p.spacing)}</select></label><label>Font <select data-page="font">${optsHTML([['11','11 pt'],['12','12 pt'],['13','13 pt'],['14','14 pt']],p.font)}</select></label><label><input type="checkbox" data-page="nums" ${p.nums?'checked':''}> Page numbers</label></div>`};
+function applyPage(d){
+  const ed=document.getElementById('editor');if(!ed)return;
+  const p=pageOf(d),m=MARGINS[p.margin],mob=window.innerWidth<820;
+  ed.style.maxWidth=PAPER[p.paper][0]+'in';ed.style.margin='0 auto';
+  ed.style.padding=mob?'16px':`${m[0]}in ${m[1]}in ${m[2]}in ${m[3]}in`;
+  ed.style.lineHeight=p.spacing;ed.style.fontSize=p.font+'pt';
+}
+function docHTML(d,inner){
+  const p=pageOf(d),pw=PAPER[p.paper],m=MARGINS[p.margin];
+  return `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><style>@page Section1{size:${pw[0]}in ${pw[1]}in;margin:${m[0]}in ${m[1]}in ${m[2]}in ${m[3]}in}div.Section1{page:Section1}body{font-family:'Times New Roman';font-size:${p.font}pt;line-height:${p.spacing}}</style></head><body><div class="Section1">${inner}</div></body></html>`;
+}
+const textToHtml=t=>String(t).replace(/\r/g,'').split(/\n{2,}/).map(x=>x.trim()).filter(Boolean).map(x=>'<p>'+esc(x).replace(/\n/g,'<br>')+'</p>').join('')||'<p><br></p>';
+document.addEventListener('change',e=>{
+  const k=e.target.dataset.page;if(!k||!editorDoc)return;
+  const v=e.target.type==='checkbox'?e.target.checked:e.target.value;
+  editorDoc.page=Object.assign(pageOf(editorDoc),{[k]:v});editorDoc.updated=Date.now();save();applyPage(editorDoc);
+});
 function setupEditor(){
   const ed=$('#editor');if(!ed)return;
   const doc=byId(DB.docs,ui.docId);editorDoc=doc;
   ed.innerHTML=clean(doc.html);
+  if(doc.raw===undefined){doc.raw=doc.html;save()}
+  applyPage(doc);
   const touch=()=>{doc.html=ed.innerHTML;doc.updated=Date.now();save();const s=$('#savemsg');if(s)s.textContent='Saved '+new Date().toLocaleTimeString('en-IN')};
   let t;ed.addEventListener('input',()=>{$('#savemsg').textContent='Saving…';clearTimeout(t);t=setTimeout(touch,1000)});
   $('#dtitle').addEventListener('input',e=>{doc.title=e.target.value||'Untitled';doc.updated=Date.now();save()});
@@ -632,17 +667,48 @@ const ACT={
   libEdit(id){const x=byId(DB.library,id);openForm('Edit item',libFields(),x,o=>{Object.assign(x,o);save();render()})},
   libDel(id){if(confirm('Remove this item from the library list? The file itself is not deleted.')){DB.library=DB.library.filter(x=>x.id!==id);save();render()}},
 
-  newDraft(){const t=$('#tpl').value;const d={id:uid(),title:t==='Blank document'?'Untitled draft':t,html:TEMPLATES[t],updated:Date.now(),versions:[],clientId:'',caseId:''};DB.docs.push(d);ui.docId=d.id;save();render()},
+  newDraft(){const t=$('#tpl').value;const d={id:uid(),title:t==='Blank document'?'Untitled draft':t,html:TEMPLATES[t],raw:TEMPLATES[t],updated:Date.now(),versions:[],clientId:'',caseId:''};DB.docs.push(d);ui.docId=d.id;save();render()},
   openDraft(id){ui.docId=id;if(location.hash!=='#drafting')location.hash='drafting';else render()},
   closeDraft(){ui.docId=null;render()},
   delDraft(id){if(confirm('Delete this draft?')){DB.docs=DB.docs.filter(d=>d.id!==id);save();render()}},
+  pasteDraft(){
+    openForm('Paste text as new draft',[{k:'title',l:'Title',r:1},{k:'text',l:'Paste the copied text here',t:'textarea',rows:12}],{title:'Pasted draft'},o=>{
+      if(!String(o.text||'').trim())return alert('Nothing was pasted.');
+      const html=textToHtml(o.text);
+      const d={id:uid(),title:o.title,html,raw:html,updated:Date.now(),versions:[],clientId:'',caseId:'',page:{}};
+      DB.docs.push(d);ui.docId=d.id;save();render();
+    })
+  },
+  importDraft(){$('#dimp').click()},
+  useMaster(id){
+    const m=byId(DB.docs,id);if(!m)return;
+    const d={id:uid(),title:m.title.replace(/ \(master\)$/,''),html:m.html,raw:m.html,updated:Date.now(),versions:[],clientId:'',caseId:'',page:Object.assign({},m.page)};
+    DB.docs.push(d);ui.docId=d.id;save();render();
+  },
+  saveMaster(){
+    const d=editorDoc;d.html=$('#editor').innerHTML;
+    DB.docs.push({id:uid(),title:(d.title||'Draft')+' (master)',html:d.html,raw:d.html,master:true,updated:Date.now(),versions:[],clientId:'',caseId:'',page:Object.assign({},d.page)});
+    save();alert('Saved a clean master copy. Find it under Raw masters on the Drafting Studio page.');
+  },
+  restoreRaw(){
+    const d=editorDoc;if(!d.raw)return alert('No original is stored for this draft.');
+    if(!confirm('Replace the text with the original? Your current text is kept in Version history.'))return;
+    (d.versions??=[]).unshift({t:Date.now(),html:$('#editor').innerHTML});d.versions=d.versions.slice(0,15);
+    d.html=d.raw;d.updated=Date.now();save();render();
+  },
   saveDraft(){const d=editorDoc;d.html=$('#editor').innerHTML;d.updated=Date.now();(d.versions??=[]).unshift({t:Date.now(),html:d.html});d.versions=d.versions.slice(0,15);save();render()},
   restoreVer(){const i=$('#vers').value;if(i==='')return;const d=editorDoc;d.html=d.versions[+i].html;d.updated=Date.now();save();render()},
-  exportDoc(){const d=editorDoc;download((d.title||'draft')+'.doc',new Blob([`<html><head><meta charset="utf-8"><style>body{font-family:'Times New Roman';font-size:12pt;line-height:1.5}</style></head><body>${$('#editor').innerHTML}</body></html>`],{type:'application/msword'}))},
-  printDoc(){window.print()},
+  exportDoc(){const d=editorDoc;download((d.title||'draft')+'.doc',new Blob([docHTML(d,$('#editor').innerHTML)],{type:'application/msword'}))},
+  printDoc(){
+    const d=editorDoc;d.html=$('#editor').innerHTML;save();
+    const p=pageOf(d),m=MARGINS[p.margin],pw=PAPER[p.paper];
+    let st=document.getElementById('pagestyle');if(!st){st=document.createElement('style');st.id='pagestyle';document.head.appendChild(st)}
+    st.textContent=`@page{size:${pw[0]}in ${pw[1]}in;margin:${m[0]}in ${m[1]}in ${m[2]}in ${m[3]}in;${p.nums?'@bottom-center{content:counter(page)}':''}}`;
+    window.print();
+  },
   async driveSaveDraft(){
     if(!driveReady())return alert('Connect Google Drive first (Google Drive page).');
-    try{const f=await firmFolder();const html=`<html><head><meta charset="utf-8"></head><body>${$('#editor').innerHTML}</body></html>`;
+    try{const f=await firmFolder();const html=docHTML(editorDoc,$('#editor').innerHTML);
       const r=await uploadFile(new Blob([html],{type:'application/msword'}),f,(editorDoc.title||'draft')+'.doc');alert('Saved to Drive folder “CHAURASIYA & ASSOCIATES”.')}catch(e){alert('Drive error: '+e.message)}
   },
 
@@ -720,6 +786,20 @@ $('#gsearch').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.value.
 $('#upl').addEventListener('change',async e=>{
   const files=[...e.target.files];e.target.value='';if(!files.length)return;
   try{drive.busy=true;render();for(const f of files)await uploadFile(f,drive.stack.at(-1).id);drive.busy=false;driveList()}catch(err){drive.busy=false;drive.err=err.message;render()}
+});
+$('#dimp').addEventListener('change',async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  const ext=(f.name.split('.').pop()||'').toLowerCase();
+  const tip='Open the file in Word, copy the text, and use “Paste text as new draft”.';
+  if(!['txt','html','htm','doc'].includes(ext))return alert('This file type cannot be read here. '+tip);
+  const txt=await f.text();let html;
+  if(ext==='txt')html=textToHtml(txt);
+  else{
+    if(!/<\s*(html|body|p|div|br|h[1-6])\b/i.test(txt))return alert('This .doc file is in the old Word format and cannot be read here. '+tip);
+    html=clean(txt);
+  }
+  const d={id:uid(),title:f.name.replace(/\.[^.]+$/,''),html,raw:html,updated:Date.now(),versions:[],clientId:'',caseId:'',page:{}};
+  DB.docs.push(d);ui.docId=d.id;save();location.hash==='#drafting'?render():location.hash='drafting';
 });
 $('#imp').addEventListener('change',async e=>{
   const f=e.target.files[0];e.target.value='';if(!f)return;
