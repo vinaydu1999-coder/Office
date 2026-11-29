@@ -102,6 +102,8 @@ canvas{background:#fff;border:1px solid var(--line);touch-action:none;max-width:
 .lcard h1{font-size:20px;letter-spacing:.04em}
 .lcard label{display:block;text-align:left;font-size:13px;color:var(--muted);margin-top:12px}
 .lcard .btn{margin-top:14px;padding:10px}
+.clock{font-family:var(--serif);font-size:18px;color:#8a6d34;margin:-12px 0 18px}
+.wide{grid-column:1/-1}
 @media print{
   .side,.top,.tabbar,.no-print{display:none!important}
   .app{display:block}.view{padding:0;max-width:none}
@@ -359,11 +361,15 @@ V.dashboard=()=>{
   const tasks=DB.tasks.filter(x=>!x.done).sort((a,b)=>(a.due||'9').localeCompare(b.due||'9')).slice(0,6);
   const docs=[...DB.docs].sort((a,b)=>b.updated-a.updated).slice(0,5);
   const stats=[['Total clients',DB.clients.filter(c=>!c.archived).length],['Active cases',DB.cases.filter(c=>c.status==='Active').length],['Pending cases',DB.cases.filter(c=>c.status==='Pending').length],['Upcoming hearings',DB.cases.filter(c=>c.nextHearing>=t&&c.status!=='Disposed').length],['Open tasks',DB.tasks.filter(x=>!x.done).length]];
-  return `<h1>Dashboard</h1><p class="sub">Your practice at a glance.</p>
+  return `<h1>Dashboard</h1><p class="sub">Your practice at a glance.</p><p class="clock" id="clock" aria-live="off"></p>
   ${readOnly?'<div class="err">Cannot reach the server. You are viewing a saved copy and changes will not be saved. Check your connection and reload.</div>':''}
   <div class="stats">${stats.map(s=>`<div class="stat"><b>${s[1]}</b><span>${s[0]}</span></div>`).join('')}</div>
   <div class="bar"><button class="btn pri" data-go="drafting">Open drafting</button><button class="btn" data-go="drive">Google Drive</button><button class="btn" data-go="ai">AI helper</button><button class="btn" data-go="clients">Add client</button></div>
   <div class="grid">
+   <section class="panel wide"><h2>Recent judgments</h2>
+   <p class="empty" style="padding-top:0">Opens Indian Kanoon in a new tab, showing that court's newest judgments. Nothing is copied into this app.</p>
+   <div class="bar"><select id="ikcourt" aria-label="Court">${IK_OPTS}</select><button class="btn pri" data-act="ikOpen">Open judgments</button><button class="btn" data-act="ikQuick" data-v="supremecourt">Supreme Court</button><button class="btn" data-act="ikQuick" data-v="scorders">SC daily orders</button><a class="btn" target="_blank" rel="noopener" href="https://indiankanoon.org/browse/">All courts</a></div>
+   <div class="bar"><input type="search" class="grow" id="ikq" placeholder="Search judgments by topic, section or case name"><button class="btn" data-act="ikSearch">Search Indian Kanoon</button></div></section>
    <section class="panel"><h2>Upcoming hearings</h2>${hear.length?hear.map(c=>`<p><b>${fmt(c.nextHearing)}</b> — ${esc(c.title)} <span class="tag">${esc(c.court||'')}</span></p>`).join(''):'<p class="empty">No hearings scheduled. Add a case with a next hearing date.</p>'}</section>
    <section class="panel"><h2>Tasks and deadlines</h2>${tasks.length?tasks.map(x=>`<p>${x.due?`<b>${fmt(x.due)}</b> — `:''}${esc(x.title)}</p>`).join(''):'<p class="empty">No open tasks.</p>'}</section>
    <section class="panel"><h2>Recently edited documents</h2>${docs.length?docs.map(d=>`<p><a href="#drafting" data-act="openDraft" data-id="${d.id}">${esc(d.title)}</a> <span class="empty">${new Date(d.updated).toLocaleDateString('en-IN')}</span></p>`).join(''):'<p class="empty">No drafts yet.</p>'}</section>
@@ -520,6 +526,17 @@ V.search=()=>{
 
 /* ================= Router ================= */
 const MODULES=[['dashboard','Dashboard'],['clients','Clients'],['cases','Cases'],['calendar','Calendar & Tasks'],['drive','Google Drive'],['library','Legal Library'],['drafting','Drafting Studio'],['research','Research'],['ai','AI helper'],['sketch','Sketch Board'],['rooms','Research Rooms'],['settings','Settings']];
+const IK=[
+ ['Supreme Court',[['supremecourt','Supreme Court of India'],['scorders','Supreme Court – Daily Orders']]],
+ ['High Courts',[['allahabad','Allahabad High Court'],['amravati','Andhra Pradesh HC – Amravati'],['andhra','Andhra HC (Pre-Telangana)'],['bombay','Bombay High Court'],['kolkata','Calcutta High Court'],['kolkata_app','Calcutta HC (Appellate Side)'],['chattisgarh','Chhattisgarh High Court'],['delhi','Delhi High Court'],['delhiorders','Delhi High Court – Orders'],['gauhati','Gauhati High Court'],['gujarat','Gujarat High Court'],['himachal_pradesh','Himachal Pradesh High Court'],['jammu','Jammu & Kashmir High Court'],['srinagar','J&K High Court – Srinagar'],['jharkhand','Jharkhand High Court'],['karnataka','Karnataka High Court'],['kerala','Kerala High Court'],['madhyapradesh','Madhya Pradesh High Court'],['manipur','Manipur High Court'],['meghalaya','Meghalaya High Court'],['chennai','Madras High Court'],['orissa','Orissa High Court'],['patna','Patna High Court'],['patna_orders','Patna High Court – Orders'],['punjab','Punjab & Haryana High Court'],['jaipur','Rajasthan HC – Jaipur'],['jodhpur','Rajasthan HC – Jodhpur'],['sikkim','Sikkim High Court'],['telangana','Telangana High Court'],['tripura','Tripura High Court'],['uttaranchal','Uttarakhand High Court']]],
+ ['Tribunals and commissions',[['cat','Central Administrative Tribunal'],['consumer','Consumer Disputes Redressal'],['greentribunal','National Green Tribunal'],['itat','Income Tax Appellate Tribunal'],['nclat','NCLAT'],['cestat','CESTAT'],['sebisat','Securities Appellate Tribunal'],['cic','Central Information Commission'],['cci','Competition Commission of India']]]
+];
+const IK_OPTS=IK.map(g=>`<optgroup label="${g[0]}">${g[1].map(c=>`<option value="${c[0]}">${c[1]}</option>`).join('')}</optgroup>`).join('');
+function tick(){
+  const el=document.getElementById('clock');if(!el)return;
+  const n=new Date();
+  el.textContent=n.toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long',year:'numeric'})+' · '+n.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+}
 function route(){const [id,arg]=(location.hash||'#dashboard').slice(1).split('/');return {id:V[id]?id:'dashboard',arg}}
 function render(){
   const {id,arg}=route();
@@ -529,6 +546,7 @@ function render(){
   if(id==='drafting')setupEditor();
   if(id==='sketch')setupSketch();
   if(id==='settings')loadUsers();
+  if(id==='dashboard')tick();
 }
 function buildNav(){
   $('#nav').innerHTML=MODULES.map(m=>`<button data-go="${m[0]}">${m[1]}</button>`).join('');
@@ -672,6 +690,9 @@ const ACT={
     if(!confirm('Delete user "'+id+'"? They will no longer be able to sign in.'))return;
     try{await api('/api/users/delete',{method:'POST',body:JSON.stringify({username:id})});loadUsers()}catch(e){alert(e.message)}
   },
+  ikOpen(){window.open('https://indiankanoon.org/browse/'+$('#ikcourt').value+'/','_blank','noopener')},
+  ikQuick(_,b){window.open('https://indiankanoon.org/browse/'+b.dataset.v+'/','_blank','noopener')},
+  ikSearch(){const q=$('#ikq').value.trim();if(q)window.open('https://indiankanoon.org/search/?formInput='+encodeURIComponent(q),'_blank','noopener')},
   saveSettings(){const s=DB.settings;s.firm=$('#sfirm').value||s.firm;s.advocate=$('#sadv').value;s.driveClientId=$('#scid').value.trim();save();render();alert('Settings saved.')},
   exportBackup(){download('chaurasiya-backup-'+today()+'.json',new Blob([JSON.stringify(DB)],{type:'application/json'}))},
   importBackup(){$('#imp').click()},
@@ -694,7 +715,7 @@ document.addEventListener('input',e=>{
   ui[k]=e.target.type==='checkbox'?e.target.checked:e.target.value;render();
   const n=document.querySelector(`[data-ui="${k}"]`);if(n&&n.type!=='checkbox'&&n.type!=='select-one'){n.focus();n.setSelectionRange?.(n.value.length,n.value.length)}
 });
-document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='dq')ACT.driveSearch()});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='dq')ACT.driveSearch();if(e.key==='Enter'&&e.target.id==='ikq')ACT.ikSearch()});
 $('#gsearch').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.value.trim()){ui.gq=e.target.value.trim();if(location.hash==='#search')render();else location.hash='search'}});
 $('#upl').addEventListener('change',async e=>{
   const files=[...e.target.files];e.target.value='';if(!files.length)return;
@@ -719,6 +740,7 @@ document.addEventListener('visibilitychange',async()=>{
 
 /* ================= Start ================= */
 buildNav();
+setInterval(tick,1000);
 load().then(render);
 </script>
 </body>
