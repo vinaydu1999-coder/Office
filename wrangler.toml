@@ -12,7 +12,7 @@ binding = "DB"
 database_name = "chaurasiya-office"
 database_id = "ca88e404-6dba-465c-8081-ee6c5e7f8b98"
 
-# Not secrets. Fill these in after you set up Cloudflare Access (see README, step 5).
+# Optional tuning. Do not put passwords or secrets here (this file is in GitHub).
+# Secrets go in the Cloudflare dashboard: SESSION_SECRET, ADMIN_USERNAME, ADMIN_PASSWORD.
 [vars]
-TEAM_DOMAIN = ""   # example: myfirm.cloudflareaccess.com
-POLICY_AUD  = ""   # the Application Audience (AUD) tag
+PBKDF2_ITERATIONS = "100000"
