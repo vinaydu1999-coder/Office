@@ -8,7 +8,7 @@ directory = "./public"
 [[d1_databases]]
 binding = "DB"
 database_name = "chaurasiya-office"
-database_id = "PASTE-YOUR-D1-DATABASE-ID-HERE"
+database_id = "ca88e404-6dba-465c-8081-ee6c5e7f8b98"
 
 [[r2_buckets]]
 binding = "FILES"
